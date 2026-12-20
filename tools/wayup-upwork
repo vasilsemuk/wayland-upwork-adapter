@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Installed entry point; no compiler required after installation.
+set -euo pipefail
+mode=upwork
+case "${1:-}" in
+  --adapter) mode=adapter; shift ;;
+  --launch) mode=launch; shift ;;
+esac
+if [ "$#" -gt 1 ] || [ "${1:-}" = --help ]; then
+  printf '%s\n' 'Usage: wayup-upwork [--adapter|--launch] [ABSOLUTE_COPY_DIRECTORY]' \
+    'Start --adapter first, approve the screen dialog, then use --launch in another terminal.' \
+    'Without a mode, capture and Upwork start together. Close all Upwork instances first.' \
+    'Default: $XDG_DATA_HOME/wayup/upwork (or ~/.local/share/wayup/upwork).' \
+    'Existing checkout users: pass /absolute/checkout/.upwork-connected to keep the same profile.'
+  if [ "$#" -gt 1 ]; then exit 2; fi
+  exit 0
+fi
+bin_dir=$(dirname -- "$(realpath -e -- "$0")")
+tools_dir=$(realpath -e -- "$bin_dir/../lib/wayup/upwork-lab")
+copy_dir=${1:-"${XDG_DATA_HOME:-$HOME/.local/share}/wayup/upwork"}
+case "$copy_dir" in /*) ;; *) printf '%s\n' 'copy directory must be absolute' >&2; exit 2;; esac
+# The second command must only contact the existing adapter. Never prepare,
+# replace executables, or change the profile while that adapter is running.
+if [ "$mode" = launch ]; then
+  exec "$bin_dir/wayup" launch "$copy_dir"
+fi
+if [ -e "$copy_dir/active-desktop.json" ] || [ -L "$copy_dir/active-desktop.json" ]; then
+  printf '%s\n' 'Adapter session record exists: use --launch for a waiting adapter, or quit/recover it before preparing.' >&2
+  exit 1
+fi
+mkdir -m700 -p -- "$(dirname -- "$copy_dir")"
+if [ ! -e "$copy_dir" ]; then node "$tools_dir/prepare.js" /opt/Upwork "$copy_dir" --connected; fi
+node "$tools_dir/verify.js" "$copy_dir"
+# Rename executables atomically rather than overwriting an executable inode.
+staging=$(mktemp -d -- "$copy_dir/.wayup-install-XXXXXX")
+trap 'rm -rf -- "$staging"' EXIT
+install -m700 "$bin_dir/wayup" "$staging/wayup"
+install -m700 "$bin_dir/wayup-frame-helper" "$staging/helper"
+install -m700 "$tools_dir/return-to-upwork.sh" "$staging/return-to-upwork"
+for name in wayup helper return-to-upwork; do mv -f -- "$staging/$name" "$copy_dir/$name"; done
+rmdir -- "$staging"
+trap - EXIT
+exec "$copy_dir/wayup" "$mode" --login-handler --tools-dir "$tools_dir" "$copy_dir"

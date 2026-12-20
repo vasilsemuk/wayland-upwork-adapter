@@ -1,0 +1,3 @@
+#!/bin/sh
+# Browser link remains in argv as for ordinary xdg-open; never log it.
+exec /tmp/wayup-browser browser-open "$@"

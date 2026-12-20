@@ -1,0 +1,12 @@
+/wayup
+/pkg/
+/src/
+*.pkg.tar.*
+
+/.upwork-lab/
+/.upwork-lab-diagnostic/
+/.upwork-connected/
+
+/wayup-frame-helper
+/.upwork-connected-*/
+docs
