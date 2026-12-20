@@ -14,6 +14,12 @@ Work Diary or billing records. Upwork's own behavior is outside this guarantee.
 | URI-handler recovery | `login-handler.json` stores previous user MIME settings and restoration state, not a fabricated account/login response. Keep it private until restoration finishes. |
 | Copy profile | Persistent, private and separate from the original profile. It may contain account credentials, cached screenshots or unsynced work created by Upwork. Never delete or publish it automatically. |
 
+The temporary MIME update is formatted in a private staging directory before
+Go publishes it to the original resolved configuration target. This preserves
+`mimeapps.list` symlinks even when xdg-utils uses replacement-by-rename. Both
+before/installed snapshots are saved before publication; detected concurrent
+changes cause registration to abort rather than overwrite those edits.
+
 Frame and launch endpoints use owner-only runtime directories, restrictive socket
 permissions and peer UID checks. There is no network listener. Another process
 running as the same user is not treated as an isolated hostile principal.

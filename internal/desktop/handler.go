@@ -135,6 +135,63 @@ func writeConfig(path string, data []byte, mode os.FileMode) error {
 	return os.Rename(name, path)
 }
 
+// Let xdg-utils format its update in a private directory. Some versions replace
+// mimeapps.list with rename instead of following its symlink. They must never
+// get to replace the user's actual directory entry.
+func prepareDefault(ctx context.Context, lab string, state handlerState) ([]byte, error) {
+	dir, err := os.MkdirTemp(lab, ".wayup-mime-update-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	file := filepath.Join(dir, "mimeapps.list")
+	if state.Existed {
+		if err = os.WriteFile(file, state.Before, 0600); err != nil {
+			return nil, err
+		}
+	}
+	cmd := exec.CommandContext(ctx, "xdg-mime", "default", state.DesktopID, upworkMIME)
+	cmd.Env = append(os.Environ(), "XDG_CONFIG_HOME="+dir)
+	if err = cmd.Run(); err != nil {
+		return nil, errors.New("prepare temporary login MIME default failed")
+	}
+	info, err := os.Lstat(file)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+		return nil, errors.New("unsupported temporary MIME configuration")
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	value, selected := defaultValue(data)
+	if !selected || strings.TrimSuffix(value, ";") != state.DesktopID {
+		return nil, errors.New("xdg-mime did not prepare the requested login default")
+	}
+	return data, nil
+}
+
+func installDefault(state handlerState) error {
+	// Do not discard edits made while xdg-utils was preparing the update. The
+	// stored path is the original resolved target, so writeConfig preserves the
+	// user's mimeapps.list symlink and its exact original link text.
+	info, err := os.Lstat(state.MimePath)
+	if state.Existed {
+		if err != nil || !info.Mode().IsRegular() || uint32(info.Mode().Perm()) != state.Mode {
+			return errors.New("MIME configuration changed before login registration; retry after resolving concurrent edits")
+		}
+		current, err := os.ReadFile(state.MimePath)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(current, state.Before) {
+			return errors.New("MIME configuration changed before login registration; retry after resolving concurrent edits")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return errors.New("MIME configuration appeared before login registration; retry after resolving concurrent edits")
+	}
+	return writeConfig(state.MimePath, state.Installed, os.FileMode(state.Mode))
+}
+
 // InstallLoginHandler is explicitly opt-in. It temporarily changes only the
 // user's upwork:// default, retaining a recovery record before the change.
 func InstallLoginHandler(ctx context.Context, lab, executable string) (func() error, error) {
@@ -223,14 +280,16 @@ func InstallLoginHandler(ctx context.Context, lab, executable string) (func() er
 	if e != nil || closeErr != nil {
 		return rollback(errors.New("cannot write login desktop entry"))
 	}
-	if _, e = mimeCommand(ctx, "default", id, upworkMIME); e != nil {
-		return rollback(e)
-	}
-	state.Installed, e = os.ReadFile(state.MimePath)
+	state.Installed, e = prepareDefault(ctx, lab, state)
 	if e != nil {
 		return rollback(e)
 	}
+	// Persist both snapshots before changing the real file, including for
+	// recovery after a crash between installation and the verification query.
 	if e = saveHandlerState(lab, state, false); e != nil {
+		return rollback(e)
+	}
+	if e = installDefault(state); e != nil {
 		return rollback(e)
 	}
 	actual, e := mimeCommand(ctx, "query", "default", upworkMIME)
