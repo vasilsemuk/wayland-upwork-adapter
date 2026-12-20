@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"github.com/vasyl/wayland-upwork-adapter/internal/portal"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/portal"
 	"image"
 	"image/color"
 	"image/png"
@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vasyl/wayland-upwork-adapter/internal/frameipc"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/frameipc"
 )
 
 type fixtureSource struct {

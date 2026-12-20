@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a reproducible adapter problem without private data.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Do not attach account profiles, screenshots, login/callback URLs, tokens,
+        customer information or raw Upwork logs. Security vulnerabilities belong
+        in the private reporting process in SECURITY.md.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Adapter commit, Upwork build, distro, Hyprland, portal and GPU/driver versions.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps and expected / actual result
+      description: Use a stopped tracker or local fixture. No paid tracking is required.
+    validations:
+      required: true
+  - type: textarea
+    id: preflight
+    attributes:
+      label: Redacted preflight result
+      description: Include relevant PASS/WARN/FAIL lines from wayup check. Remove personal paths and identifiers.
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: Where did the failure occur?
+      options:
+        - Preflight / preparation
+        - Local capture / IPC
+        - Adapter or application startup / login
+        - Manual application capture
+        - Other
+    validations:
+      required: true

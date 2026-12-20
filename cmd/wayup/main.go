@@ -8,7 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/vasyl/wayland-upwork-adapter/internal/cli"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/cli"
 )
 
 func main() {

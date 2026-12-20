@@ -1,12 +1,39 @@
+# Build/package output
 /wayup
+/wayup-frame-helper
 /pkg/
 /src/
+/dist/
+/coverage.out
 *.pkg.tar.*
 
-/.upwork-lab/
-/.upwork-lab-diagnostic/
-/.upwork-connected/
+# Upwork copies, profiles and upstream packages: never redistribute
+/.upwork-*/
+*.asar
+*.asar.unpacked/
+*.deb
+*.rpm
 
-/wayup-frame-helper
-/.upwork-connected-*/
-docs
+# Local configuration, diagnostics and runtime state
+.env
+.env.*
+*.log
+*.log.*
+*.sock
+**/active-desktop.json
+**/login-handler.json
+**/browser-return-status.json
+/config.toml
+/.codex/
+/.idea/
+/.vscode/
+
+# Curated public docs only; keep machine-specific research outside Git.
+/docs/*
+!/docs/architecture.md
+!/docs/compatibility.md
+!/docs/manual-validation.md
+!/docs/privacy.md
+!/docs/publication.md
+!/docs/technical-debt.md
+!/docs/troubleshooting.md

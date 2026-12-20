@@ -1,48 +1,50 @@
-# wayland-upwork-adapter · wayup
+# wayup — Wayland screenshots for Upwork
 
-A screenshot adapter for **Arch Linux, Hyprland, Wayland and NVIDIA**, written primarily in Go. It captures the selected monitor through the ScreenCast Portal and PipeWire, then supplies a genuine JPEG to a fingerprint-checked local copy of Upwork Desktop.
+A Go adapter for Arch Linux and Hyprland. It captures a genuine monitor frame through ScreenCast Portal/PipeWire and supplies it to a reviewed local copy of Upwork Desktop. The original `/opt/Upwork` installation is preserved; launch the prepared copy through wayup.
 
-The intended workflow is now two steps: **start the adapter, then launch Upwork through the adapter**. The system Upwork installation is left unchanged. Its regular application-menu icon does not use this integration; use the launch command below.
+## Start here
 
-This is an experimental, unofficial integration. A user has confirmed login and a screenshot in the 5.8.0.35 copy. The new two-step workflow has automated fixture coverage, but has not yet been tested with the full graphical application. Work Diary acceptance, actual activity measurements and payment protection are not certified. Upwork still documents [Wayland screenshots as unsupported](https://support.upwork.com/hc/en-us/articles/211064108-How-to-troubleshoot-our-desktop-app-Linux).
+For everyday use, there are three actions:
 
-## Supported builds
+```sh
+./wayup check              # Check this desktop and the installed Upwork build
+./wayup adapter start      # Terminal A: authorize a monitor and leave this running
+./wayup upwork launch      # Terminal B: open Upwork using that adapter
+```
 
-| Upwork build | Electron | Evidence |
+First-time copy preparation is explained below. The default copy is `.upwork-connected` when running from this checkout, or the user's data directory for a standard installed `wayup`. `--help` shows the built-in default; `check` prints the resolved copy path. Both launch steps must use the same copy.
+
+| Task | Command | What it does |
 | --- | --- | --- |
-| **5.8.0.35** | 18.3.15 | The existing screenshot patch is unchanged. Earlier login and an in-app screenshot were confirmed by the user. Work Diary remains unverified. |
-| **5.8.0.41** | 36.3.2 | Experimental profile. Official package, archive patch and extracted screenshot-method contract tested offline. Full application, login and real capture inside this build are unverified. |
-| Other builds | — | Rejected until their code and fingerprints are reviewed. A matching version number alone is insufficient. |
+| Check compatibility | `wayup check` | Reports `PASS`, `WARN`, `FAIL` for the desktop, dependencies, portal capabilities and Upwork fingerprints. No capture dialog or tracker is started. |
+| Start the adapter | `wayup adapter start [COPY]` | Asks for a monitor, validates capture, then waits for Upwork. |
+| Launch Upwork | `wayup upwork launch [COPY]` | Asks the running adapter to start its prepared copy. |
+| Start both together | `wayup upwork run [COPY]` | Combined workflow, including temporary browser-return registration. |
+| Test a local frame | `wayup check capture SOCKET` | Decodes one JPEG from an authorized adapter without saving or uploading it. |
+| Recover browser login | `wayup repair login COPY` | Restores the previous `upwork://` handler after the affected session has stopped. |
 
-Profiles are defined in [`tools/upwork-lab/profiles.js`](tools/upwork-lab/profiles.js). The adapter does not download, update or downgrade Upwork automatically. Keep your currently working build while validating an update in a separate copy. See [version compatibility](docs/version-compatibility.md) for the earlier investigation.
+`wayup`, `wayup adapter --help` and `wayup upwork --help` show the available actions and examples. Internal IPC/browser commands and legacy names are hidden from the main help.
 
-## First-time setup
+This remains an unofficial integration. A user confirmed login and an in-app screenshot with 5.8.0.35. Grouped commands and the new two-step supervisor have automated fixture coverage, but their latest full graphical workflow is not yet verified. Local preflight success does not certify Work Diary, real activity counts or payment protection. Upwork's [Linux guide](https://support.upwork.com/hc/en-us/articles/211064108-How-to-troubleshoot-our-desktop-app-Linux) documents Wayland screenshots as unsupported.
 
-Run the following steps from a terminal inside your Hyprland session, as your normal user. Keep the tracker stopped throughout setup and local tests.
+## First-time setup from the checkout
 
 ### 1. Open the project directory
 
-Use the location where you downloaded or cloned this project. For the existing checkout on this machine:
+Clone this repository, then run commands as your normal user inside Hyprland:
 
 ```sh
-cd /home/vasyl/projects/wayland-upwork-adapter
+git clone https://github.com/vasilsemuk/wayland-upwork-adapter.git
+cd wayland-upwork-adapter
 ```
 
-On another machine, replace that path with your checkout directory. Run all `make` commands below from this directory.
+If you already have a checkout, open that directory instead. Keep the tracker stopped during setup and local tests.
 
-### 2. Check the official Upwork installation
+### 2. Install missing dependencies
 
-The supported upstream installation must be available at `/opt/Upwork`:
+A reviewed official Upwork build must already be installed in `/opt/Upwork`. The adapter does not install or update it. Repackaged applications with different binaries may not match the reviewed fingerprints.
 
-```sh
-ls /opt/Upwork/upwork /opt/Upwork/uta_native.node /opt/Upwork/resources/app.asar
-```
-
-The setup command later checks their actual fingerprints and the original Chrome sandbox. Merely having files with these names is insufficient. Repackaged applications using another Electron or modified ASAR may not match the reviewed builds. Stop at a fingerprint or sandbox error; do not disable those checks.
-
-### 3. Install missing Arch dependencies
-
-Skip packages you already have. System package installation requires normal administrator access; **running the adapter does not require sudo or root**.
+Arch runtime dependencies, plus Go 1.21+ and Make for building:
 
 ```sh
 sudo pacman -S --needed go make nodejs bubblewrap dbus xdg-utils \
@@ -51,215 +53,194 @@ sudo pacman -S --needed go make nodejs bubblewrap dbus xdg-utils \
   gst-plugins-good gst-plugins-base-libs
 ```
 
-Use your existing working Hyprland/portal configuration. These instructions do not replace compositor, NVIDIA, monitor or Fontconfig settings. Go 1.21+ is a build dependency; Node is required for copy verification and preparation. The running adapter uses GStreamer and its PipeWire plugin; Python and grim are not required.
+Package installation uses normal administrator access. **Run wayup without sudo.** Keep your existing Hyprland, NVIDIA, portal and Fontconfig configuration. Python and grim are not required.
 
-### 4. Build and check the environment
+### 3. Build and check compatibility
 
 ```sh
 make all
-./wayup diagnose
+./wayup check
 ```
 
-Expected results:
+Read the results:
 
-- The session reports Wayland and Hyprland.
-- `node`, `bwrap`, `gst-launch-1.0`, `gst-inspect-1.0`, `hyprctl` and `xdg-mime` are found.
-- GStreamer `pipewiresrc`, `videoconvert`, `pngenc` and `fdsink` report `available=true`.
-- A session D-Bus connection is available. `desktop portal present: false` can mean the service has not yet been activated; an actual capture must still pass.
+- **PASS:** this individual preflight check succeeded.
+- **WARN:** further setup or manual verification is needed. A missing prepared copy is a warning; prepare it in the next step.
+- **FAIL:** fix the reported blocking issue before launching the adapter. Missing dependencies, an unsupported portal or unknown Upwork fingerprints are failures.
 
-`diagnose` does not take a screenshot or launch Upwork. If a dependency is missing, fix it before continuing. For a development checkout, also run `make check` to execute race tests and `go vet`.
+Exit status is `0` when there are no blocking preflight issues and nonzero on failure. The command reads configuration/capabilities and hashes; it does not request screen access, open Upwork or change the system installation. D-Bus may activate the desktop portal to query its capabilities. The runtime-validation warning is expected: permission, real pixels and server acceptance require separate checks.
 
-### 5. Prepare the separate copy
+Checkout shortcut: **`make doctor`** builds the binaries and runs this preflight. **`make check` is different:** it runs developer race tests and `go vet`.
 
-Stop the timer and close **all** Upwork instances using **Quit** in the tray. Closing a window may leave Upwork running.
+### 4. Prepare the separate copy
+
+Stop any timer, then use **Quit** in the tray to close all Upwork instances. Closing a window may leave a process running.
 
 ```sh
 make prepare-upwork
 ```
 
-Expected result: `verified experimental copy and original ... fingerprints`, including the detected build and its validation status.
+Expected: `verified experimental copy and original ... fingerprints`, with the detected version and evidence level. This creates or verifies `.upwork-connected`, installs its local helpers, and preserves its existing profile. It does not open a capture dialog or Upwork. Do not prepare/rebuild a copy while its adapter is active.
 
-By default, the copy is stored in `.upwork-connected` with its own persistent profile at `.upwork-connected/profile`. An existing profile is preserved. Preparation verifies before rebuilding helpers and does not launch Upwork or request screen access. Do not prepare/rebuild a copy while its adapter is running.
+## Daily use
 
-## Daily use: start the adapter, then Upwork
-
-### 6. Start the adapter in terminal A
+### 5. Start capture in terminal A
 
 From the project directory:
 
 ```sh
-make adapter
+./wayup adapter start
 ```
 
-The command verifies the copy and starts capture. Upwork itself is **not** launched yet.
-
-### 7. Approve screen sharing
-
-In the visible system ScreenCast dialog, select **one monitor** and grant access. Do not dismiss the dialog if you want to proceed. The selection timeout is two minutes by default.
-
-Keep terminal A open and wait for this exact state:
+Select **one monitor** in the visible system dialog and grant access. Wait for this exact state, leaving terminal A open:
 
 ```text
 adapter ready; waiting for Upwork launch
 ```
 
-A local JPEG has been validated, the private launch socket is listening, and the adapter is now waiting. A single Portal permission session is retained; subsequent frame requests do not intentionally open another selection dialog. If permission is denied or setup fails, Upwork will not be launched.
+The adapter has validated a local JPEG and is waiting. The permission session is retained; a new frame is read on demand. Denial or capture failure prevents application launch. `make adapter` is an alternative that prepares/builds first, then starts the same mode.
 
-### 8. Launch Upwork from terminal B
+### 6. Open Upwork from terminal B
 
-Open a second terminal, enter the **same project directory**, and run:
+Enter the same project directory in a second terminal:
 
 ```sh
-make launch-upwork
+./wayup upwork launch
 ```
 
-Expected result: terminal B reports that the adapter started the Upwork process, and the prepared Upwork window opens. The request returns after process creation; it does not certify that the UI, login, screenshot upload or Work Diary is ready. Read terminal A if the window fails to appear.
+The adapter rechecks the copy, other instances and capture, then creates the Upwork process. A process-start acknowledgement does not certify UI readiness, login or screenshot upload; read terminal A if the window fails to appear. No tracker timer is started by wayup.
 
-Before starting the process, the adapter rechecks the copy, other Upwork instances and capture. It refuses to launch if the stream has become unavailable. No timer is started by wayup.
+Use this action for the managed copy. The system Upwork icon and direct executable do not establish this capture lifecycle. If you select a custom `COPY`, pass it to both commands. Checkout shortcut: `make launch-upwork`.
 
-**Use this command instead of the system Upwork icon, `/opt/Upwork/upwork`, or the copy's executable directly.** Those entry points do not establish this managed capture lifecycle. If another Upwork appears while the adapter is waiting, quit it normally and restart the two-step workflow.
+### 7. Sign in and verify safely
 
-### 9. Sign in if needed
+Click **Log in to Upwork**, complete login in your normal browser, and allow return to **Upwork via wayup (active copy)**. The default adapter/combined commands temporarily register a user `upwork://` handler and restore it on exit. Keep system Upwork closed. Login persists in the separate copy profile.
 
-Click **Log in to Upwork** in the prepared application. Your normal browser should open through the host desktop portal. Complete login and allow the external return link to **Upwork via wayup (active copy)** when prompted.
+A runtime-only Hyprland rule makes Upwork windows float with their requested sizes. Your compositor configuration files are not edited. Unsupported rule APIs produce a warning and use compositor defaults.
 
-The adapter temporarily selects a user-level `upwork://` handler for this copy and restores the previous setting on exit. The original system application must remain closed. The separate profile keeps its login across normal restarts.
-
-The adapter applies a runtime-only Hyprland floating rule for Upwork windows, keeping their requested sizes. It does not edit your Hyprland configuration. If the tested Lua API is unavailable, a warning is printed and compositor defaults apply.
-
-### 10. Verify locally before relying on tracking
-
-The initial `capture and IPC ready` and later `JPEG ready for local client` messages prove local frame processing, not server acceptance. To request another local JPEG without starting the tracker, run this from terminal B in the project directory:
+For another local frame, without starting tracking, run in terminal B:
 
 ```sh
 wayup_socket=$(node -p 'JSON.parse(require("fs").readFileSync(".upwork-connected/active-desktop.json", "utf8")).Socket')
-./wayup ipc-test "$wayup_socket"
+./wayup check capture "$wayup_socket"
 ```
 
-The command fully decodes a JPEG and prints dimensions, size and timing metadata. It neither saves the image nor sends it to Upwork. Use the actual pixel dimensions of your selected output when checking results; the example screen in earlier tests was 1920×1080.
+The client reports decoded JPEG dimensions, size and timing; it does not save or upload the image. `JPEG ready for local client` is local evidence only. There is no confirmed screenshot-test button in Upwork: **Start begins ordinary tracking**. Use only a separately agreed [nonbillable validation procedure](docs/manual-validation.md) for Work Diary and real activity. The adapter does not collect or simulate keyboard/mouse events.
 
-There is no confirmed screenshot-test button in Upwork. **Do not use Start as a test button:** it starts ordinary tracking. Actual in-app screenshots, Work Diary and real keyboard/mouse activity require the separately agreed, nonbillable procedure in [manual validation](docs/manual-validation.md). Wayup does not collect, count, simulate or replace input activity.
+### 8. Stop cleanly
 
-### 11. Stop cleanly
+Stop tracking in Upwork first, allow synchronization, then choose **Quit** in its tray menu. The adapter stops capture/children, cleans runtime IPC and restores the login handler. `Ctrl+C` in terminal A also shuts down, including before application launch; it is not a substitute for stopping a live tracker safely.
 
-Stop any timer in Upwork first, then choose **Quit** in its tray menu. The adapter closes the Portal session, removes runtime IPC files, restores the temporary login handler and stops its child processes. Both terminals can then be closed.
+A new Upwork session uses the two launch steps again. A combined alternative is `./wayup upwork run`, or `make upwork-login`.
 
-`Ctrl+C` in terminal A also stops the managed components, including when waiting before launch. Do not use it as a substitute for stopping a live tracker and allowing synchronization. A new application session requires starting the adapter and launching Upwork again.
+## Installed use
 
-## Other launch options
-
-### One command
-
-The previous combined workflow is preserved:
-
-```sh
-make upwork-login
-```
-
-It authorizes capture and launches the prepared copy without waiting for terminal B. `make upwork` also launches immediately, but leaves the OS login handler unchanged; browser return then requires manually selecting `.upwork-connected/return-to-upwork`.
-
-### Installed binaries, without compiling each time
-
-Install into your own profile from the project directory:
+Build and install under your account:
 
 ```sh
 make install PREFIX="$HOME/.local"
 ```
 
-To keep the existing checkout profile, run **both** commands from the project directory:
+For a new installed profile:
 
 ```sh
-# Terminal A:
+"$HOME/.local/bin/wayup" check
+"$HOME/.local/bin/wayup-upwork" --adapter   # Terminal A: prepares the copy if needed
+"$HOME/.local/bin/wayup" upwork launch     # Terminal B, after authorization/readiness
+```
+
+The standard installation defaults to `$XDG_DATA_HOME/wayup/upwork`, or `~/.local/share/wayup/upwork`. To retain this checkout's existing login, specify its **same absolute copy path** in both steps:
+
+```sh
+# Run from the checkout:
 "$HOME/.local/bin/wayup-upwork" --adapter "$PWD/.upwork-connected"
-
-# Terminal B, after terminal A reports ready:
-"$HOME/.local/bin/wayup-upwork" --launch "$PWD/.upwork-connected"
+# In another terminal, from the checkout:
+"$HOME/.local/bin/wayup" upwork launch "$PWD/.upwork-connected"
 ```
 
-Both commands must refer to the same absolute copy directory. `--launch` only contacts the running adapter; it does not prepare a copy or replace its executables. With no mode flag, `wayup-upwork` uses the combined workflow.
+The installed bootstrap `wayup-upwork` handles copy preparation using ready-built helpers, without a Go compiler at runtime. It also retains `--launch` and combined mode for existing scripts. No profile is silently migrated or deleted. `makepkg -si` builds the included local-checkout Arch package; staged installation tests are not a full clean-machine package test.
 
-If you omit the directory argument, the installed launcher uses `$XDG_DATA_HOME/wayup/upwork`, or `~/.local/share/wayup/upwork`. That creates a **different copy and login profile** from the checkout default. Do not switch directories unintentionally or delete an old profile to fix login.
+## Supported builds and updates
 
-The local-source Arch package is available through `makepkg -si`. The package contains both binaries and all runtime scripts; installing/building the full Arch package is separate from the staged installation tests performed during development.
+| Build | Electron | Evidence |
+| --- | --- | --- |
+| **5.8.0.35** | 18.3.15 | Unchanged screenshot patch; earlier login and screenshot user-confirmed. Work Diary unverified. |
+| **5.8.0.41** | 36.3.2 | Experimental: official archive and extracted-method contract checked offline. Full app, login and real capture inside it unverified. |
+| Others | — | Rejected until reviewed; matching version text is insufficient. |
 
-### A newer reviewed build
-
-After separately installing a reviewed official update, use a **new copy directory in both commands**:
+Profiles are in [`tools/upwork-lab/profiles.js`](tools/upwork-lab/profiles.js). After separately installing a reviewed update, use a new copy rather than overwriting a signed-in profile. From this checkout:
 
 ```sh
-# Terminal A:
-make adapter CONNECTED="$PWD/.upwork-connected-5.8.0.41"
-
+make prepare-upwork CONNECTED="$PWD/.upwork-connected-5.8.0.41"
+./wayup adapter start "$PWD/.upwork-connected-5.8.0.41"
 # Terminal B:
-make launch-upwork CONNECTED="$PWD/.upwork-connected-5.8.0.41"
+./wayup upwork launch "$PWD/.upwork-connected-5.8.0.41"
 ```
 
-These commands do not install version 5.8.0.41; they inspect whatever is currently in `/opt/Upwork`. That build is still experimental and needs full-application validation. The old copy/profile is retained. A source/copy mismatch is an error, not a reason to disable verification or overwrite a profile.
+The directory name does not install that version: preparation inspects the actual `/opt/Upwork`. Preserve old profiles and unsynced work. See the [earlier version assessment](docs/compatibility.md).
 
-## Configuration
+## Configuration and advanced checks
 
-Optional file: `~/.config/wayup/config.toml`, or `wayup --config FILE ...`:
+Optional TOML: `~/.config/wayup/config.toml` or `wayup --config FILE ...`:
 
 ```toml
-consent_timeout = "2m"
+copy_dir = "/absolute/path/to/.upwork-connected"
 tools_dir = "/absolute/path/to/wayland-upwork-adapter/tools/upwork-lab"
+consent_timeout = "2m"
 ```
 
-Explicit CLI flags take precedence. For a longer monitor-selection timeout after `make prepare-upwork`, use:
+An explicit `COPY` overrides `copy_dir`; command flags override their TOML values. Standard installations detect their script directory. A prepared copy's own `wayup` defaults to that copy. Configuration is loaded for start/launch/preflight; internal IPC, browser callbacks and login recovery do not depend on it.
 
 ```sh
-.upwork-connected/wayup adapter --consent-timeout 3m \
-  --tools-dir "$PWD/tools/upwork-lab" "$PWD/.upwork-connected"
+./wayup check --copy /absolute/copy --tools-dir /absolute/adapter-scripts
+./wayup adapter start --consent-timeout 3m /absolute/copy
+./wayup upwork launch /absolute/copy
 ```
 
-Then use `make launch-upwork` from another terminal. This changes consent time, not the allowed frame age. The adapter uses your existing `FONTCONFIG_FILE` or `~/.config/upwork/fonts.conf`, read-only; it does not rewrite Fontconfig files.
+The timeout covers monitor selection, not relaxed frame freshness. Fontconfig uses your `FONTCONFIG_FILE` or `~/.config/upwork/fonts.conf`, read-only.
 
-## Troubleshooting
+Legacy invocations `adapter COPY`, `upwork COPY`, `launch`, `diagnose`, `ipc-test` and `restore-login-handler` remain callable for existing scripts; new instructions use the grouped names. Use `wayup check capture` only after capture is authorized; it can request real pixels, unlike the default preflight.
 
-| Symptom | Action |
+## Troubleshooting and recovery
+
+| Problem | Action |
 | --- | --- |
-| No `adapter ready; waiting for Upwork launch` | Read terminal A. Check the selection dialog, consent timeout, dependencies and first capture error. Do not launch system Upwork instead. |
-| `adapter is not waiting for launch` | Start `make adapter` and wait for the exact ready message. Use the same copy path. The copy may already be running, or its adapter may have stopped. |
-| `adapter refused launch` | The failure details are in terminal A. The copy or capture may have changed, or another Upwork started. Correct that cause and restart the adapter. |
-| Browser returns to a different Upwork | Quit all copies normally and restart through the default `make adapter`/`make launch-upwork` workflow. Confirm the active-copy return handler in the browser. |
-| `screenshot request refused` | The request failed. Stop tracking and inspect the reason. No previous frame is substituted as a successful screenshot. |
-| Portal closed, monitor changed, or Hyprland config reloaded | Restart and authorize capture again. Monitor changes conservatively invalidate the existing lease. |
-| `fingerprint mismatch` / source-copy mismatch | Use a reviewed original build and a separate matching copy. Preserve the existing profile and verification checks. |
-| Existing `active-desktop.json` after a crash | Inspect whether its process is still alive. Do not delete the descriptor of an active session. Automatic stale-session recovery is not implemented. |
-| Fontconfig, `GTK_IS_WIDGET`, NVIDIA `ReadPixels` warnings | These are documented runtime issues; see the [earlier log review](docs/log-review.md). The adapter does not disable sandboxing or GPU security settings to hide them. |
+| Compatibility `FAIL` | Follow that item's hint and rerun `wayup check`. Do not test by starting paid tracking. |
+| Copy not prepared | Run `make prepare-upwork`, or the installed bootstrap `wayup-upwork --adapter`. |
+| Adapter not ready | Check the visible permission dialog and terminal A's first capture error. Wait for the exact ready message. |
+| Launch refused | Read terminal A: capture/copy may have changed, or another Upwork started. Restart after correcting the cause. |
+| Browser opens another Upwork | Quit all copies normally and restart the managed flow; select the active-copy return handler. |
+| `screenshot request refused` | Stop tracking and inspect the cause. An old frame is not substituted as success. |
+| Portal closed, monitors/config changed | Restart and authorize capture again. |
+| Existing session record after a crash | Inspect whether its process still lives. Do not delete a live descriptor. Automatic stale-session recovery is not implemented. |
+| Fontconfig/GTK/NVIDIA warnings | See the [earlier log review](docs/troubleshooting.md); sandbox/GPU controls are not disabled to hide warnings. |
 
-After an interrupted login-handler session, **once its adapter and Upwork have stopped**, restore the previous user setting:
-
-```sh
-.upwork-connected/wayup restore-login-handler "$PWD/.upwork-connected"
-```
-
-For another copy, use its actual path. Preserve `login-handler.json` until recovery completes. Avoid publishing raw Upwork logs, login URLs or profile contents: primary application output may contain private information.
-
-## Boundaries and verification
-
-- One selected monitor is supplied to Upwork. Simultaneous multi-monitor output, mixed scaling and lock/unlock behavior are not validated end to end. Pixels are not resized or combined.
-- Each request opens a new restricted PipeWire connection under retained authorization. No continuously running GStreamer encoder or image cache is used.
-- Capture-operation age is checked; the original PipeWire buffer timestamp is unavailable. Absolute source freshness and freeze detection remain open work.
-- Image and launch sockets are private, with UID checks and no network listener. Wayup keeps frames in RAM. Upwork itself retains network access and can store/upload screenshots through its ordinary application behavior.
-- Original installation, activity collection and billing records are not modified. The local ASAR copy changes only the screenshot expression in a reviewed Wayland branch.
-
-Checks:
+After an interrupted session, **once its adapter and Upwork are stopped**, restore browser-return settings:
 
 ```sh
-make test     # Go tests; optional installed-build ASAR contract test
-make check    # go test -race ./... and go vet ./...
-make all      # build both Go binaries
+./wayup repair login "$PWD/.upwork-connected"
 ```
 
-Automated tests use private D-Bus/Unix fixtures, local images and stub launchers. They do not start real Upwork, request a real screen, enable tracking or create Work Diary entries. Missing optional test dependencies/builds can produce skips. The two-step tests cover explicit launch, validation failure, cancellation, private socket permissions and process cleanup; a real graphical run is still required.
+Use the actual affected copy path. Keep `login-handler.json` until recovery completes. Avoid sharing raw Upwork logs, login URLs or profile contents without redaction.
 
-See the [technical-debt backlog](docs/technical-debt.md) for priorities, evidence and acceptance criteria. Earlier investigation reports are retained as history; some use Ukrainian and describe commands that have since been removed.
+## Verification boundaries, development and removal
 
-## Layout and removal
+- One monitor is supplied. Combined monitors, mixed scaling and lock/unlock need end-to-end testing. Actual pixels are not resized or invented.
+- No continuous encoder or cached screenshot fallback runs between requests. The original PipeWire buffer timestamp is unavailable; operation-age checks do not prove absolute source freshness.
+- Private image/control sockets use UID checks and no network listener. Wayup keeps frames in RAM; Upwork retains its own network/storage behavior.
+- The original installation, activity collection and billing records are not modified. Only a reviewed screenshot expression in a local ASAR copy changes.
 
-`internal/portal` handles godbus and PipeWire capture; `internal/frameipc` and `internal/snapshot` validate and convert frames. `internal/labrun` owns processes and the two-step launch socket. `internal/desktop` handles browser integration. `internal/hyprland` watches layout changes. `tools/upwork-lab` contains the reviewed-build profiles, copy patcher and sandbox launcher.
+Developer commands: `make public-check` (publication boundary checks), `make test` (Go tests), `make check` (race + vet), `make all` (build). User compatibility preflight: `./wayup check` or `make doctor`. Fixture tests do not start real Upwork, capture a real screen or create Work Diary entries; optional upstream tests may skip without an installed reviewed build.
 
-To remove the adapter, first stop tracking, quit Upwork, stop the adapter and restore any interrupted login handler. Runtime IPC is removed on normal exit. **Do not automatically delete the copy profile:** it may contain login credentials or unsynced work.
+See the [technical-debt backlog](docs/technical-debt.md) for remaining work and acceptance criteria. Only the curated public guides are included in Git; local investigation logs and reports are excluded.
 
-For a user-local install, remove the three installed binaries (`wayup`, `wayup-frame-helper`, `wayup-upwork`) and `~/.local/lib/wayup/upwork-lab` after stopping them. An Arch package can be removed normally through the package manager; user profiles remain. Only remove a copy directory after checking synchronization and deciding to discard its data. Leave `/opt/Upwork` untouched. The floating-window rule lasts for the compositor session and can be removed by a normal Hyprland configuration/session reload after the adapter has stopped.
+To remove wayup: stop tracking, quit Upwork, stop the adapter and restore any interrupted handler first. Installed user-local files are `~/.local/bin/{wayup,wayup-frame-helper,wayup-upwork}` and `~/.local/lib/wayup/upwork-lab`, plus `~/.local/share/doc/wayland-upwork-adapter` and `~/.local/share/licenses/wayland-upwork-adapter`. Remove copy/profile data only after synchronization and an explicit decision to discard it. Leave `/opt/Upwork` untouched. Runtime IPC is removed on normal exit; the floating rule can be cleared by a normal Hyprland reload/session restart after stopping the adapter.
+
+
+## Contributing, security and license
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change and [SECURITY.md](SECURITY.md) for private vulnerability reporting. The [architecture](docs/architecture.md), [compatibility evidence](docs/compatibility.md), [privacy boundaries](docs/privacy.md), [manual test plan](docs/manual-validation.md) and [technical-debt backlog](docs/technical-debt.md) describe the implementation and its limits.
+
+Original adapter code is available under the [MIT license](LICENSE). Dependencies retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Upwork is a third-party application/trademark. This project is not affiliated with or endorsed by Upwork and does not distribute its application, modified copies, accounts or assets.
+
+Maintainers: use the [publication checklist](docs/publication.md) before publishing a repository or release. Source preparation and CI do not certify paid tracking.

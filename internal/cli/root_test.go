@@ -34,3 +34,17 @@ func TestConfigConsentTimeout(t *testing.T) {
 		t.Fatalf("flag did not override config: %v", err)
 	}
 }
+
+func TestRecoveryAndInternalIPCDoNotLoadUnrelatedConfig(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "broken.toml")
+	if err := os.WriteFile(cfg, []byte("invalid = ["), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"repair", "login", t.TempDir()}, {"restore-login-handler", t.TempDir()}, {"ipc-serve", "--consent-timeout", "0s"}} {
+		root := NewRoot()
+		root.SetArgs(append([]string{"--config", cfg}, args...))
+		if err := root.Execute(); err == nil || strings.Contains(err.Error(), "config:") {
+			t.Fatalf("recovery/IPC blocked by unrelated config: %v", err)
+		}
+	}
+}

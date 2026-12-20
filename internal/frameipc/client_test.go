@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vasyl/wayland-upwork-adapter/internal/portal"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/portal"
 )
 
 // Critical client failures formerly covered through the retired branch sandbox.

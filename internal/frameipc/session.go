@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vasyl/wayland-upwork-adapter/internal/portal"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/portal"
 )
 
 type SessionCapture interface {

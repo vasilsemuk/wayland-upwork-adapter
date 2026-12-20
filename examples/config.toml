@@ -1,0 +1,5 @@
+# Optional. Copy to ~/.config/wayup/config.toml and uncomment only what you need.
+# Omitted paths use the defaults printed by `wayup --help`.
+consent_timeout = "2m"
+# copy_dir = "/absolute/path/to/your/upwork-copy"
+# tools_dir = "/absolute/path/to/wayland-upwork-adapter/tools/upwork-lab"

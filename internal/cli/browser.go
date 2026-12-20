@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/vasyl/wayland-upwork-adapter/internal/desktop"
-	"github.com/vasyl/wayland-upwork-adapter/internal/labrun"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/desktop"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/labrun"
 )
 
 func newBrowserCommand() *cobra.Command {

@@ -22,7 +22,7 @@ case "$copy_dir" in /*) ;; *) printf '%s\n' 'copy directory must be absolute' >&
 # The second command must only contact the existing adapter. Never prepare,
 # replace executables, or change the profile while that adapter is running.
 if [ "$mode" = launch ]; then
-  exec "$bin_dir/wayup" launch "$copy_dir"
+  exec "$bin_dir/wayup" upwork launch "$copy_dir"
 fi
 if [ -e "$copy_dir/active-desktop.json" ] || [ -L "$copy_dir/active-desktop.json" ]; then
   printf '%s\n' 'Adapter session record exists: use --launch for a waiting adapter, or quit/recover it before preparing.' >&2
@@ -40,4 +40,7 @@ install -m700 "$tools_dir/return-to-upwork.sh" "$staging/return-to-upwork"
 for name in wayup helper return-to-upwork; do mv -f -- "$staging/$name" "$copy_dir/$name"; done
 rmdir -- "$staging"
 trap - EXIT
-exec "$copy_dir/wayup" "$mode" --login-handler --tools-dir "$tools_dir" "$copy_dir"
+if [ "$mode" = adapter ]; then
+  exec "$copy_dir/wayup" adapter start --login-handler --tools-dir "$tools_dir" "$copy_dir"
+fi
+exec "$copy_dir/wayup" upwork run --login-handler --tools-dir "$tools_dir" "$copy_dir"

@@ -18,7 +18,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/vasyl/wayland-upwork-adapter/internal/snapshot"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/snapshot"
 	"golang.org/x/sys/unix"
 )
 

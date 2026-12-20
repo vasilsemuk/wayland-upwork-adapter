@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.go text
+*.md text
+*.sh text
+*.js text
+*.lua text
+*.toml text
+*.yml text
+*.yaml text
+.github/ export-ignore

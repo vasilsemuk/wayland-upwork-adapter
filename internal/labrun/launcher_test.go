@@ -88,6 +88,9 @@ func TestConnectedLauncherUsesPrivateDconfCache(t *testing.T) {
 }
 
 func TestPrivateRuntimeCacheWritableUnderReadOnlyRoot(t *testing.T) {
+	if os.Getenv("WAYUP_SKIP_BWRAP_INTEGRATION") == "1" {
+		t.Skip("bubblewrap kernel integration explicitly skipped on a restricted CI runner; launcher unit tests still run")
+	}
 	bwrap, e := exec.LookPath("bwrap")
 	if e != nil {
 		t.Skip("bubblewrap unavailable")
@@ -157,12 +160,12 @@ func TestInstalledLauncherPreservesProfile(t *testing.T) {
 					t.Fatalf("installed launcher: %v %s", err, output)
 				}
 				args, err := os.ReadFile(argsFile)
-				expected := "upwork\n--login-handler\n--tools-dir\n" + filepath.Join(root, "lib/wayup/upwork-lab")
+				expected := "upwork\nrun\n--login-handler\n--tools-dir\n" + filepath.Join(root, "lib/wayup/upwork-lab")
 				if mode == "adapter" {
-					expected = "adapter\n--login-handler\n--tools-dir\n" + filepath.Join(root, "lib/wayup/upwork-lab")
+					expected = "adapter\nstart\n--login-handler\n--tools-dir\n" + filepath.Join(root, "lib/wayup/upwork-lab")
 				}
 				if mode == "launch" {
-					expected = "launch\n" + filepath.Join(root, "copy") + "\n"
+					expected = "upwork\nlaunch\n" + filepath.Join(root, "copy") + "\n"
 				}
 				if err != nil || !strings.Contains(string(args), expected) {
 					t.Fatalf("incorrect launch: %s %v", args, err)

@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/vasyl/wayland-upwork-adapter/internal/frameipc"
-	"github.com/vasyl/wayland-upwork-adapter/internal/hyprland"
-	"github.com/vasyl/wayland-upwork-adapter/internal/portal"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/frameipc"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/hyprland"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/portal"
 )
 
 func newFrameServerCommand() *cobra.Command {

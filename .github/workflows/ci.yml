@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Linux / Go ${{ matrix.go }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ['1.21.x', 'stable']
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: go.sum
+      - name: Install fixture-test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus-daemon bubblewrap nodejs
+      - name: Inspect optional namespace capability
+        run: |
+          if bwrap --ro-bind / / -- true >/dev/null 2>&1; then
+            echo 'WAYUP_SKIP_BWRAP_INTEGRATION=0' >> "$GITHUB_ENV"
+          else
+            echo 'WAYUP_SKIP_BWRAP_INTEGRATION=1' >> "$GITHUB_ENV"
+            echo '::notice::Runner restricts bubblewrap namespaces; skip only the real kernel mount integration test. Host security settings remain unchanged.'
+          fi
+      - name: Check public source boundaries
+        run: make public-check
+      - name: Check formatting and module integrity
+        run: |
+          test -z "$(gofmt -l cmd internal)"
+          go mod verify
+      - name: Test and vet
+        run: make check
+      - name: Build and stage the runtime
+        run: |
+          make all
+          make install PREFIX=/usr DESTDIR="$RUNNER_TEMP/wayup-stage"
+          "$RUNNER_TEMP/wayup-stage/usr/bin/wayup" --help
+          "$RUNNER_TEMP/wayup-stage/usr/bin/wayup-upwork" --help

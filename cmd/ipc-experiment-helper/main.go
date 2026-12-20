@@ -11,7 +11,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/vasyl/wayland-upwork-adapter/internal/frameipc"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/frameipc"
 )
 
 func main() {

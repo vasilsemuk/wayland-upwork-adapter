@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/vasyl/wayland-upwork-adapter/internal/frameipc"
+	"github.com/vasilsemuk/wayland-upwork-adapter/internal/frameipc"
 )
 
 // A single launch request is accepted per adapter lifetime. The adapter owns
@@ -97,7 +97,7 @@ func LaunchUpwork(ctx context.Context, copyDir string) error {
 	path := filepath.Join(filepath.Dir(state.Socket), "launch.sock")
 	info, err := os.Lstat(path)
 	if err != nil {
-		return errors.New("adapter is not waiting for launch; start make adapter first, or check whether its Upwork copy is already running")
+		return errors.New("adapter is not waiting for launch; start wayup adapter start (or make adapter), or check whether its Upwork copy is already running")
 	}
 	owner, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || info.Mode()&os.ModeSocket == 0 || info.Mode().Perm()&0077 != 0 || owner.Uid != uint32(os.Geteuid()) {
