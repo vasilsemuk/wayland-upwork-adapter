@@ -96,6 +96,8 @@ func runConnected(ctx context.Context, o Options, checkInstances func() error) e
 			select {
 			case <-server.done:
 				cancelWait()
+			case <-server.unavailable:
+				cancelWait()
 			case <-waitCtx.Done():
 			}
 		}()
@@ -106,7 +108,7 @@ func runConnected(ctx context.Context, o Options, checkInstances func() error) e
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return fmt.Errorf("adapter stopped before launch: %w", err)
+			return fmt.Errorf("capture unavailable before launch; restart and authorize again: %w", err)
 		}
 		defer launchClient.Close()
 		// Tell the requester about every failure before an application is started.
@@ -132,6 +134,13 @@ func runConnected(ctx context.Context, o Options, checkInstances func() error) e
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	select {
+	case <-server.unavailable:
+		return fmt.Errorf("capture unavailable before launch; restart and authorize again")
+	case <-server.done:
+		return fmt.Errorf("capture service exited before launch: %v", server.err)
+	default:
+	}
 	cmd := exec.Command(filepath.Join(scripts, "run-connected.sh"), lab, helper, socket)
 	cmd.Env = append(connectedEnvironment(os.Environ()), "WAYUP_HOST_BUS_ADDRESS="+hostBus)
 	cmd.Stdout = o.Out
@@ -150,16 +159,27 @@ func runConnected(ctx context.Context, o Options, checkInstances func() error) e
 	}
 
 	log.Info("Upwork copy running with network access and separate profile; no timer started by wayup", "profile", filepath.Join(lab, "profile"))
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-server.done:
-		return fmt.Errorf("capture service exited; connected copy is stopping: %v", server.err)
-	case <-app.done:
-		if app.err != nil {
-			return fmt.Errorf("Upwork copy exited: %w", app.err)
+	serviceDone, unavailable := server.done, server.unavailable
+	var captureFailure error
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-unavailable:
+			unavailable = nil
+			captureFailure = fmt.Errorf("screen capture authorization or layout was lost")
+		case <-serviceDone:
+			serviceDone = nil
+			captureFailure = fmt.Errorf("capture service exited: %v", server.err)
+		case <-app.done:
+			if app.err != nil {
+				return fmt.Errorf("Upwork copy exited: %w", app.err)
+			}
+			log.Info("Upwork exited; stopping capture and child processes")
+			return captureFailure
 		}
-		log.Info("Upwork exited; stopping capture and child processes")
-		return nil
+		// Keep the app/profile alive for a safe stop and synchronization. Never
+		// operate the tracker or terminate it just because screen access was lost.
+		log.Error("capture unavailable: stop tracking in Upwork, let it sync, then quit and restart the adapter to authorize again; Upwork was not closed automatically", "error", captureFailure)
 	}
 }

@@ -46,6 +46,27 @@ func TestLabRunChild(t *testing.T) {
 	fmt.Fprintln(os.Stdout, server.Path())
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer cancel()
+	if trigger := os.Getenv("WAYUP_FIXTURE_LOSS_TRIGGER"); trigger != "" {
+		go func() {
+			ticker := time.NewTicker(10 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if _, err := os.Stat(trigger); err == nil {
+						if os.Getenv("WAYUP_FIXTURE_EXIT_AFTER_LOSS") == "1" {
+							cancel()
+						} else {
+							fmt.Fprintln(os.Stdout, "capture-unavailable")
+						}
+						return
+					}
+				}
+			}
+		}()
+	}
 	if e = server.Serve(ctx); e != nil {
 		t.Fatal(e)
 	}

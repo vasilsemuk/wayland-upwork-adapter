@@ -16,12 +16,19 @@ make check
 make all
 ```
 
+`make test` and `make check` always run the Node ASAR/bridge contract tests on
+synthetic archives, including malformed layouts, fingerprint refusal and IPC
+success/failure. They run the unmodified production patcher in an isolated VM
+with synthetic profile data; production fingerprints and binaries are unchanged.
+No installed Upwork is needed for these mandatory tests.
+
 Tests use private services, fake application launchers and local image fixtures.
 They must not start real Upwork, request the user's screen, start tracking or send
 data to Upwork. An installed reviewed application enables an optional read-only
 ASAR/method contract test; otherwise that test is explicitly skipped.
 
-CI tests the declared minimum Go and current stable Go. If a hosted runner denies
+CI currently tests Go 1.26 and current stable Go; the declared Go 1.21 minimum
+is not covered by that matrix. If a hosted runner denies
 unprivileged namespaces, CI explicitly skips only the bubblewrap kernel mount
 test using `WAYUP_SKIP_BWRAP_INTEGRATION=1`. Keep launcher argument, ownership and
 lifecycle tests running. Do not disable host security controls to make tests pass.

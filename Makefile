@@ -12,6 +12,7 @@ all:
 	go build -trimpath -o wayup-frame-helper ./cmd/ipc-experiment-helper
 
 test:
+	node --test tools/upwork-lab/patch.test.js
 	go test ./...
 
 public-check:
@@ -19,6 +20,7 @@ public-check:
 	node --test tools/check-public.test.js
 
 check:
+	node --test tools/upwork-lab/patch.test.js
 	go test -race ./...
 	go vet ./...
 

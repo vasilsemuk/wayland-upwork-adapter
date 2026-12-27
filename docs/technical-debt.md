@@ -65,9 +65,9 @@ Evidence: [installed entry point](../tools/wayup-upwork), [launch client](../int
 
 ### D05. Runtime health and permission-loss state propagation
 
-**Confirmed gap:** the Portal lease is invalidated on `Session.Closed` or layout loss, but `ipc-serve` can keep listening. Its parent primarily watches process exit, so an already-running Upwork may only discover capture failure at its next request. The new two-step path checks capture again before launch; this does not provide continuous parent/UI health state.
+**Implemented after the code audit:** Portal/layout invalidation now emits an immediate metadata-only event to the supervisor and closes the unusable lease. Waiting startup is refused. A running Upwork is kept alive with an explicit `capture unavailable` message so the user can stop tracking, synchronize and quit safely. Capture-service exit follows the same policy. IPC never supplies a fallback image. Regression tests cover notification without a screenshot request, refusal before launch and preserving a running application on capture failure.
 
-**Next work:** define explicit authorizing/ready/waiting/running/unavailable/stopping states and propagate lease invalidation to the supervisor. Notify the user immediately and require explicit consent for a replacement session. Decide how to handle a running tracker without silently killing it or risking unsynced data.
+**Remaining work:** graphical validation of revocation/layout changes and a desktop/tray status surface. Recovery currently requires safe quit, restart and explicit consent; there is no automatic replacement session or timer control.
 
 **Done when:** revocation/stream/layout failures are visible immediately, launch is blocked while unavailable, and recovery cannot return an old frame. Validate both mocks and real backend behavior.
 
@@ -75,7 +75,9 @@ Evidence: [IPC command](../internal/cli/frameipc.go), [connected runner](../inte
 
 ### D06. Crash recovery and stale session ownership
 
-**Confirmed gap:** `active-desktop.json` is created exclusively; a stale file can block the next session. Callback reads check PID start time, but startup does not automatically recover a proven-dead descriptor. SIGKILL can leave the temporary URI-handler recovery record and runtime directories.
+**Implemented after the code audit:** managed children receive Linux parent-death SIGTERM, with the creating OS thread retained until `Wait` finishes. A regression test kills a fixture supervisor and verifies its child stops. MIME restoration also handles default-handler lists, removes its entry from any position and preserves a concurrently chosen primary/fallbacks.
+
+**Confirmed remaining gap:** `active-desktop.json` is created exclusively; a stale file can block the next session. Callback reads check PID start time, but startup does not automatically recover a proven-dead descriptor. SIGKILL can leave the temporary URI-handler recovery record and runtime directories.
 
 **Next work:** add a per-user/copy ownership lock and a conservative recovery command. Prove process death/identity and ownership before cleaning only adapter-owned artifacts. Restore the URI handler without overwriting concurrent user changes. Never remove profile data as recovery.
 
@@ -117,13 +119,13 @@ Evidence: [CLI root](../internal/cli/root.go), [capture child arguments](../inte
 
 ### D10. Reproducible build-profile tests and CI
 
-**Confirmed gap:** the Go ASAR contract test depends on an installed reviewed Upwork and may skip without it. The 5.8.0.41 archive was tested from a temporary upstream download, not through an automated build matrix. The exact-hash entry guard also means arbitrary malformed fixtures do not directly exercise all structural validation branches.
+**Implemented after the code audit:** `make test`/`make check` (and therefore CI) always execute standalone Node tests for ASAR repacking, integrity, bounds, ambiguous branches, fingerprint refusal and screenshot IPC success/errors. Synthetic archives/profile data are confined to an isolated test VM executing the unmodified production patcher. No production fingerprint bypass, proprietary fixture or real Upwork launch is added.
 
-**Next work:** add CI for core Go/Node/shell checks and documented, checksum-verified optional upstream package jobs. Extract a pure archive-repacking helper for small structural fixtures, while keeping production profile enforcement outside it. Respect redistribution/license terms; do not vendor proprietary packages blindly.
+**Remaining work:** the separate Go real-ASAR contract test still depends on an installed reviewed Upwork and can skip without it. The 5.8.0.41 archive was tested from a temporary upstream download, not through an automated upstream-package matrix. Add documented, checksum-verified optional package jobs while respecting redistribution/license terms. The declared minimum Go version is not covered by the current CI matrix.
 
 **Done when:** core failure behavior is tested independently of a developer's installation, each advertised profile has reproducible contract evidence, and skipped upstream tests are visible rather than treated as runtime certification.
 
-Evidence: [optional Go ASAR test](../internal/frameipc/lab_copy_test.go), [patch tests](../tools/upwork-lab/test-patch.js), [patcher](../tools/upwork-lab/prepare.js).
+Evidence: [mandatory synthetic tests](../tools/upwork-lab/patch.test.js), [optional Go ASAR test](../internal/frameipc/lab_copy_test.go), [real-archive patch tests](../tools/upwork-lab/test-patch.js), [patcher](../tools/upwork-lab/prepare.js).
 
 ### D11. Long-duration resource measurements and frame pipeline cost
 

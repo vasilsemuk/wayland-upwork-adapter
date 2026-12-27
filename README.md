@@ -131,6 +131,10 @@ The client reports decoded JPEG dimensions, size and timing; it does not save or
 
 Stop tracking in Upwork first, allow synchronization, then choose **Quit** in its tray menu. The adapter stops capture/children, cleans runtime IPC and restores the login handler. `Ctrl+C` in terminal A also shuts down, including before application launch; it is not a substitute for stopping a live tracker safely.
 
+If the Portal closes or Hyprland invalidates the monitor layout, terminal A reports **capture unavailable** immediately, without waiting for another screenshot request. A waiting adapter refuses launch. An already-running Upwork stays open so you can stop tracking, allow synchronization and quit safely; wayup cannot pause its timer for you. Restart the adapter and explicitly authorize the screen again. Capture-service failure follows the same safe-exit procedure. No old image is returned as a fallback.
+
+On Linux, managed children receive a termination signal if their supervisor dies unexpectedly. An interrupted supervisor can still leave session metadata or a login-handler recovery record; follow the recovery instructions below rather than deleting profile data.
+
 A new Upwork session uses the two launch steps again. A combined alternative is `./wayup upwork run`, or `make upwork-login`.
 
 ## Installed use

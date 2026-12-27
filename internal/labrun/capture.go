@@ -47,19 +47,25 @@ func verifyCopy(ctx context.Context, o Options) (string, string, string, error) 
 	return lab, scripts, helper, nil
 }
 
+type captureService struct {
+	*child
+	unavailable chan struct{}
+}
+
 // startCapture returns only after a real validated JPEG is available. The
 // returned child owns its process group; callers must stop it on every exit.
-func startCapture(ctx context.Context, o Options, log *slog.Logger) (*child, string, error) {
+func startCapture(ctx context.Context, o Options, log *slog.Logger) (*captureService, string, error) {
 	cmd := exec.Command(o.Wayup, "ipc-serve", "--consent-timeout", o.ConsentTimeout.String())
 	cmd.Stderr = o.Err
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, "", err
 	}
-	server, err := start(cmd)
+	process, err := start(cmd)
 	if err != nil {
 		return nil, "", err
 	}
+	server := &captureService{child: process, unavailable: make(chan struct{})}
 	success := false
 	defer func() {
 		if !success {
@@ -71,6 +77,12 @@ func startCapture(ctx context.Context, o Options, log *slog.Logger) (*child, str
 		scan := bufio.NewScanner(stdout)
 		if scan.Scan() {
 			socketReady <- scan.Text()
+		}
+		for scan.Scan() {
+			if scan.Text() == frameipc.CaptureUnavailable {
+				close(server.unavailable)
+				return
+			}
 		}
 	}()
 	timer := time.NewTimer(o.ConsentTimeout + 5*time.Second)
@@ -99,6 +111,8 @@ func startCapture(ctx context.Context, o Options, log *slog.Logger) (*child, str
 			return nil, "", fmt.Errorf("no valid frame: %w", e)
 		case <-server.done:
 			return nil, "", fmt.Errorf("capture service exited: %v", server.err)
+		case <-server.unavailable:
+			return nil, "", fmt.Errorf("capture unavailable before readiness; restart and authorize again")
 		case <-time.After(100 * time.Millisecond):
 		}
 	}

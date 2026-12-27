@@ -200,6 +200,12 @@ func (s *ScreenCastSession) Invalidate(e error) {
 	}
 	s.cancel(e)
 }
+
+// Done reports irreversible permission/session/layout loss without requiring a
+// screenshot request. Recovery always requires a newly authorized session.
+func (s *ScreenCastSession) Done() <-chan struct{} { return s.ctx.Done() }
+func (s *ScreenCastSession) Err() error            { return context.Cause(s.ctx) }
+
 func (s *ScreenCastSession) Close() {
 	s.once.Do(func() {
 		s.cancel(ErrSessionClosed)

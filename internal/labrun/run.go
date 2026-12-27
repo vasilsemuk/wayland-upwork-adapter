@@ -4,6 +4,7 @@ package labrun
 import (
 	"io"
 	"os/exec"
+	"runtime"
 	"syscall"
 	"time"
 )
@@ -15,13 +16,29 @@ type child struct {
 }
 
 func start(cmd *exec.Cmd) (*child, error) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
-		return nil, err
+	type result struct {
+		child *child
+		err   error
 	}
-	p := &child{cmd: cmd, done: make(chan struct{})}
-	go func() { p.err = cmd.Wait(); close(p.done) }()
-	return p, nil
+	ready := make(chan result)
+	go func() {
+		// Linux ties Pdeathsig to the creating OS thread, not the Go process.
+		// Keep that thread alive until Wait finishes to avoid killing children
+		// when the Go runtime retires an otherwise idle thread.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGTERM}
+		if err := cmd.Start(); err != nil {
+			ready <- result{err: err}
+			return
+		}
+		p := &child{cmd: cmd, done: make(chan struct{})}
+		ready <- result{child: p}
+		p.err = cmd.Wait()
+		close(p.done)
+	}()
+	r := <-ready
+	return r.child, r.err
 }
 func (p *child) stop() {
 	// The group also contains helpers. Wait is called exactly once.

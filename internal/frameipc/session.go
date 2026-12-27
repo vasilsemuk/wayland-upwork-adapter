@@ -8,6 +8,10 @@ import (
 	"github.com/vasilsemuk/wayland-upwork-adapter/internal/portal"
 )
 
+// CaptureUnavailable is a metadata-only event on ipc-serve's stdout, following
+// its initial socket path. It is not part of the screenshot socket protocol.
+const CaptureUnavailable = "capture-unavailable"
+
 type SessionCapture interface {
 	Capture(context.Context) ([]portal.Frame, error)
 }

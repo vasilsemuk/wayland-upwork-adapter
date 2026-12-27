@@ -95,8 +95,25 @@ func defaultValue(data []byte) (string, bool) {
 	}
 	return "", false
 }
+func defaultIDs(value string) []string {
+	var ids []string
+	for _, id := range strings.Split(value, ";") {
+		if id = strings.TrimSpace(id); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+func hasDefault(value, id string) bool {
+	for _, item := range defaultIDs(value) {
+		if item == id {
+			return true
+		}
+	}
+	return false
+}
 func restoreOwnedDefault(current, before []byte, id string) []byte {
-	value, had := defaultValue(before)
+	value, _ := defaultValue(before)
 	section := false
 	lines := strings.Split(string(current), "\n")
 	out := make([]string, 0, len(lines))
@@ -105,9 +122,23 @@ func restoreOwnedDefault(current, before []byte, id string) []byte {
 		if strings.HasPrefix(trim, "[") {
 			section = trim == "[Default Applications]"
 		}
-		if section && strings.HasPrefix(trim, upworkMIME+"=") && strings.TrimSuffix(strings.TrimPrefix(trim, upworkMIME+"="), ";") == id {
-			if had {
-				out = append(out, upworkMIME+"="+value)
+		if section && strings.HasPrefix(trim, upworkMIME+"=") && hasDefault(strings.TrimPrefix(trim, upworkMIME+"="), id) {
+			ids := defaultIDs(strings.TrimPrefix(trim, upworkMIME+"="))
+			// Restore the prior default only if ours is still primary. A user's
+			// newly selected primary takes precedence. Retain added fallbacks.
+			if ids[0] == id {
+				ids = append(defaultIDs(value), ids...)
+			}
+			seen := make(map[string]bool)
+			var restored []string
+			for _, item := range ids {
+				if item != id && !seen[item] {
+					seen[item] = true
+					restored = append(restored, item)
+				}
+			}
+			if len(restored) > 0 {
+				out = append(out, upworkMIME+"="+strings.Join(restored, ";")+";")
 			}
 			continue
 		}
@@ -332,7 +363,7 @@ func RestoreLoginHandler(lab string) error {
 		return e
 	}
 	value, selected := defaultValue(current)
-	if selected && strings.TrimSuffix(value, ";") == s.DesktopID {
+	if selected && hasDefault(value, s.DesktopID) {
 		if len(s.Installed) > 0 && bytes.Equal(current, s.Installed) {
 			if s.Existed {
 				e = writeConfig(s.MimePath, s.Before, os.FileMode(s.Mode))

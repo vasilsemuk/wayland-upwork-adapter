@@ -15,15 +15,123 @@ import (
 )
 
 type readyLog struct {
-	ready chan struct{}
-	once  sync.Once
+	ready           chan struct{}
+	once            sync.Once
+	unavailable     chan struct{}
+	unavailableOnce sync.Once
 }
 
 func (w *readyLog) Write(p []byte) (int, error) {
 	if bytes.Contains(p, []byte("adapter ready; waiting for Upwork launch")) {
 		w.once.Do(func() { close(w.ready) })
 	}
+	if w.unavailable != nil && bytes.Contains(p, []byte("capture unavailable")) {
+		w.unavailableOnce.Do(func() { close(w.unavailable) })
+	}
 	return len(p), nil
+}
+
+func TestCaptureLossNotifiesSupervisor(t *testing.T) {
+	for _, mode := range []string{"before-launch", "portal-closed", "service-exited"} {
+		t.Run(mode, func(t *testing.T) {
+			root, err := os.MkdirTemp("", "wayup-loss-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer os.RemoveAll(root)
+			copyDir, runtimeDir := filepath.Join(root, "copy"), filepath.Join(root, "runtime")
+			for _, dir := range []string{copyDir, runtimeDir} {
+				if err := os.Mkdir(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write := func(name, data string) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("copy/manifest.json", `{"connected":true,"diagnostic":false}`)
+			write("copy/helper", "#!/bin/sh\nexit 0\n")
+			write("node", "#!/bin/sh\nexit 0\n")
+			write("wayup", "#!/bin/sh\nexec \"$WAYUP_FIXTURE_BINARY\" -test.run=^TestLabRunChild$\n")
+			write("run-connected.sh", "#!/bin/sh\nprintf started > \"$WAYUP_APP_MARKER\"\nsleep 30 & wait\n")
+			exe, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", root+":"+os.Getenv("PATH"))
+			t.Setenv("WAYUP_FIXTURE_BINARY", exe)
+			t.Setenv("WAYUP_FIXTURE_RUNTIME", runtimeDir)
+			t.Setenv("WAYUP_RUN_FIXTURE", "1")
+			t.Setenv("WAYUP_FIXTURE_LOSS_TRIGGER", filepath.Join(root, "loss"))
+			t.Setenv("WAYUP_APP_MARKER", filepath.Join(root, "started"))
+			if mode == "service-exited" {
+				t.Setenv("WAYUP_FIXTURE_EXIT_AFTER_LOSS", "1")
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+			logger := &readyLog{ready: make(chan struct{}), unavailable: make(chan struct{})}
+			done := make(chan error, 1)
+			finished := make(chan struct{})
+			go func() {
+				defer close(finished)
+				done <- runConnected(ctx, Options{Lab: copyDir, Tools: root, Wayup: filepath.Join(root, "wayup"), ConsentTimeout: time.Second, WaitForLaunch: true, Out: io.Discard, Err: logger}, func() error { return nil })
+			}()
+			defer func() {
+				cancel()
+				select {
+				case <-finished:
+				case <-time.After(5 * time.Second):
+					t.Error("adapter leaked after test")
+				}
+			}()
+			select {
+			case <-logger.ready:
+			case err := <-done:
+				t.Fatalf("early exit: %v", err)
+			case <-ctx.Done():
+				t.Fatal("adapter did not become ready")
+			}
+			if mode != "before-launch" {
+				if err := LaunchUpwork(ctx, copyDir); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("loss", "trigger")
+			if mode == "before-launch" {
+				select {
+				case err := <-done:
+					if err == nil {
+						t.Fatal("capture loss not reported as an error")
+					}
+				case <-time.After(3 * time.Second):
+					t.Fatal("adapter kept waiting after capture authorization was lost")
+				}
+				if _, err := os.Stat(filepath.Join(root, "started")); !os.IsNotExist(err) {
+					t.Fatal("application started after capture loss")
+				}
+				return
+			}
+			select {
+			case <-logger.unavailable:
+			case err := <-done:
+				t.Fatalf("application was stopped automatically after capture loss: %v", err)
+			case <-time.After(3 * time.Second):
+				t.Fatal("supervisor did not report capture unavailable")
+			}
+			select {
+			case err := <-done:
+				t.Fatalf("application was stopped instead of awaiting a safe exit: %v", err)
+			default:
+			}
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(4 * time.Second):
+				t.Fatal("adapter failed to stop")
+			}
+		})
+	}
 }
 
 func TestAdapterWaitsAndValidatesBeforeLaunch(t *testing.T) {

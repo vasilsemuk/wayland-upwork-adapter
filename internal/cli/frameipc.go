@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"sync/atomic"
@@ -57,21 +58,54 @@ func newFrameServerCommand() *cobra.Command {
 		} else {
 			status("Hyprland layout monitoring unavailable; monitor changes are not guarded")
 		}
-		server, err := frameipc.Listen(os.Getenv("XDG_RUNTIME_DIR"), frameipc.SessionSource{Session: session}, maxAge)
-		if err != nil {
-			return err
-		}
-		defer server.Close()
-		server.Logger = logger
-		status("IPC ready; one Portal session; new PipeWire frame per request; no cached fallback")
-		fmt.Fprintln(c.OutOrStdout(), server.Path())
-		return server.Serve(c.Context())
+		return serveFrameSession(c.Context(), session, maxAge, c.OutOrStdout(), logger)
 	}}
 	cmd.Flags().DurationVar(&consentTimeout, "consent-timeout", 2*time.Minute, "time allowed for portal selection and consent")
 	cmd.Flags().BoolVar(&onDemand, "on-demand", true, "use a new PipeWire capture per request")
 	_ = cmd.Flags().MarkHidden("on-demand")
 	cmd.Flags().DurationVar(&maxAge, "max-age", 90*time.Second, "maximum request-to-delivery age (at most 2m)")
 	return cmd
+}
+
+type frameSession interface {
+	frameipc.SessionCapture
+	Done() <-chan struct{}
+	Err() error
+	Close()
+}
+
+func serveFrameSession(ctx context.Context, session frameSession, maxAge time.Duration, out io.Writer, logger *slog.Logger) error {
+	server, err := frameipc.Listen(os.Getenv("XDG_RUNTIME_DIR"), frameipc.SessionSource{Session: session}, maxAge)
+	if err != nil {
+		return err
+	}
+	defer server.Close()
+	server.Logger = logger
+	logger.Info("IPC ready; one Portal session; new PipeWire frame per request; no cached fallback")
+	if _, err := fmt.Fprintln(out, server.Path()); err != nil {
+		return err
+	}
+	watchCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		select {
+		case <-session.Done():
+			if watchCtx.Err() == nil {
+				logger.Error("capture unavailable; restart the adapter to authorize again", "error", session.Err())
+				fmt.Fprintln(out, frameipc.CaptureUnavailable)
+				// Close a layout-invalidated lease too. Keep IPC alive only to return
+				// explicit errors to the application, never cached images.
+				session.Close()
+			}
+		case <-watchCtx.Done():
+		}
+	}()
+	err = server.Serve(ctx)
+	cancel()
+	<-finished
+	return err
 }
 
 func newFrameTestCommand() *cobra.Command {

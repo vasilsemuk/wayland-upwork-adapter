@@ -216,3 +216,41 @@ func TestLoginDefaultPreservesChangesBeforeInstallation(t *testing.T) {
 		})
 	}
 }
+
+func TestRestoreLoginHandlerDefaultLists(t *testing.T) {
+	const id = "wayup-upwork-login-test.desktop"
+	for _, tc := range []struct{ name, current, want string }{
+		{"fallback-added", id + ";fallback.desktop;", "upwork.desktop;fallback.desktop;"},
+		{"user-changed-primary", "other.desktop;" + id + ";fallback.desktop;", "other.desktop;fallback.desktop;"},
+		{"duplicate-entries", id + ";upwork.desktop;" + id + ";fallback.desktop;", "upwork.desktop;fallback.desktop;"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			file := filepath.Join(dir, "mimeapps.list")
+			entry := filepath.Join(dir, id)
+			prefix := "[Default Applications]\nx-scheme-handler/upwork="
+			s := handlerState{DesktopID: id, DesktopPath: entry, MimePath: file, Existed: true, Mode: 0600,
+				Before: []byte(prefix + "upwork.desktop;\n"), Installed: []byte(prefix + id + ";\n")}
+			if err := saveHandlerState(dir, s, true); err != nil {
+				t.Fatal(err)
+			}
+			for path, data := range map[string]string{file: prefix + tc.current + "\n# concurrent edit\n", entry: "[Desktop Entry]\n"} {
+				if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := RestoreLoginHandler(dir); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(file)
+			if err != nil || string(got) != prefix+tc.want+"\n# concurrent edit\n" {
+				t.Fatalf("default list not restored safely: %q, %v", got, err)
+			}
+			for _, path := range []string{entry, filepath.Join(dir, handlerStateName)} {
+				if _, err := os.Stat(path); !os.IsNotExist(err) {
+					t.Fatalf("recovery artifact retained: %s: %v", path, err)
+				}
+			}
+		})
+	}
+}

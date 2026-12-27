@@ -96,9 +96,12 @@ func TestReusableScreenCastLease(t *testing.T) {
 			t.Fatal(e)
 		}
 		select {
-		case <-lease.ctx.Done():
+		case <-lease.Done():
 		case <-time.After(time.Second):
 			t.Fatal("revocation not observed")
+		}
+		if !errors.Is(lease.Err(), ErrSessionClosed) {
+			t.Fatalf("invalid observable session state: %v", lease.Err())
 		}
 		if _, e = lease.Capture(ctx); !errors.Is(e, ErrSessionClosed) {
 			t.Fatalf("capture after closure: %v", e)

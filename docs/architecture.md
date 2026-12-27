@@ -50,6 +50,22 @@ flowchart LR
 6. Quit/cancellation tears down children, authorization and IPC and restores the
    temporary browser handler. Abnormal termination can require manual recovery.
 
+Portal closure or layout invalidation also emits a metadata-only
+`capture-unavailable` line after the initial socket path on the capture child's
+stdout. The supervisor consumes this event continuously. Before launch it
+refuses further startup; while Upwork is running it reports the failure and
+waits for a safe application exit. Capture-child exit also reports unavailable.
+It does not operate Upwork's timer or force-close the application on capture
+failure. The invalidated Portal lease closes and subsequent IPC requests fail;
+recovery requires a restart and explicit authorization.
+
+Managed children use Linux `Pdeathsig=SIGTERM`. Their creating Go goroutines
+remain locked to an OS thread until `Wait` completes, since Linux associates
+the signal with that thread's lifetime. This lets the capture command cancel
+in-flight work and close authorization if its supervisor dies. Abrupt
+termination cannot run the supervisor's MIME/metadata cleanup; recovery records
+and profiles are retained for conservative manual recovery.
+
 The combined `wayup upwork run` mode follows the same capture/supervision path
 without waiting for a second launch command.
 
